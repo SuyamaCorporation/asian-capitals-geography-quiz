@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>アジア首都・地理クイズ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: linear-gradient(160deg, #0a0e1a 0%, #0d1b2a 50%, #0a1628 100%); min-height: 100vh; }
+  .choice-btn {
+    transition: all 0.2s;
+    cursor: pointer;
+    border: 2px solid #334155;
+  }
+  .choice-btn:hover:not(:disabled) { border-color: #60a5fa; background: #1e3a5f; }
+  .choice-btn.correct { border-color: #34d399 !important; background: #064e3b !important; animation: flash-green 0.5s; }
+  .choice-btn.wrong { border-color: #f87171 !important; background: #7f1d1d !important; animation: flash-red 0.5s; }
+  @keyframes flash-green { 0%{box-shadow:0 0 0 0 #34d39988}100%{box-shadow:0 0 0 12px transparent} }
+  @keyframes flash-red { 0%{box-shadow:0 0 0 0 #f8717188}100%{box-shadow:0 0 0 12px transparent} }
+  .progress-bar { transition: width 0.4s ease; }
+  .diff-btn.active { box-shadow: 0 0 0 2px white; }
+  .trivia-box { border-left: 3px solid #3b82f6; }
+</style>
+</head>
+<body class="text-white flex flex-col items-center py-6 px-4" aria-label="アジア首都地理クイズ">
+
+<h1 class="text-2xl font-bold mb-1 bg-gradient-to-r from-orange-300 to-red-400 bg-clip-text text-transparent">
+  アジア首都・地理クイズ
+</h1>
+<p class="text-gray-400 text-sm mb-4">アジア各国の首都を答えよう！</p>
+
+<!-- Difficulty Selection -->
+<div class="flex gap-2 mb-4" role="group" aria-label="難易度選択">
+  <button onclick="setDiff('easy')" id="diff-easy" class="diff-btn active px-4 py-1.5 rounded-full text-sm bg-green-700 hover:bg-green-600 transition-all font-medium">
+    簡単 (東アジア)
+  </button>
+  <button onclick="setDiff('medium')" id="diff-medium" class="diff-btn px-4 py-1.5 rounded-full text-sm bg-yellow-700 hover:bg-yellow-600 transition-all font-medium">
+    普通 (東南アジア)
+  </button>
+  <button onclick="setDiff('hard')" id="diff-hard" class="diff-btn px-4 py-1.5 rounded-full text-sm bg-red-800 hover:bg-red-700 transition-all font-medium">
+    難しい (中央アジア含む)
+  </button>
+</div>
+
+<!-- Stats bar -->
+<div class="flex gap-3 mb-4 text-center flex-wrap justify-center">
+  <div class="bg-white/10 rounded-xl px-3 py-2 backdrop-blur">
+    <div class="text-xs text-gray-300">問題</div>
+    <div class="text-lg font-mono font-bold text-orange-300"><span id="qNum">1</span>/<span id="qTotal">10</span></div>
+  </div>
+  <div class="bg-white/10 rounded-xl px-3 py-2 backdrop-blur">
+    <div class="text-xs text-gray-300">正解</div>
+    <div class="text-lg font-mono font-bold text-green-400" id="scoreNum">0</div>
+  </div>
+  <div class="bg-white/10 rounded-xl px-3 py-2 backdrop-blur">
+    <div class="text-xs text-gray-300">ハイスコア</div>
+    <div class="text-lg font-mono font-bold text-purple-300" id="hiScore">-</div>
+  </div>
+</div>
+
+<!-- Progress Bar -->
+<div class="w-full max-w-lg bg-gray-800 rounded-full h-2 mb-5">
+  <div id="progress" class="progress-bar bg-gradient-to-r from-orange-500 to-red-500 h-2 rounded-full" style="width:0%"></div>
+</div>
+
+<!-- Question Card -->
+<div class="w-full max-w-lg bg-gray-900/80 rounded-2xl p-6 border border-gray-700 shadow-2xl mb-4">
+  <div class="flex items-center gap-3 mb-4">
+    <span class="text-4xl" id="qFlag" aria-hidden="true">🌏</span>
+    <div>
+      <p class="text-xs text-gray-400 uppercase tracking-wider">首都はどこ？</p>
+      <h2 class="text-2xl font-bold" id="qCountry">読み込み中...</h2>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-2 gap-3 mb-4" id="choices" aria-label="選択肢">
+    <!-- populated by JS -->
+  </div>
+
+  <!-- Feedback -->
+  <div id="feedback" class="hidden bg-gray-800/80 rounded-xl p-3 mt-2">
+    <p class="font-bold mb-1" id="feedbackText"></p>
+    <div class="trivia-box pl-3 mt-2">
+      <p class="text-xs text-blue-300 font-semibold mb-0.5">豆知識</p>
+      <p class="text-sm text-gray-300" id="triviaText"></p>
+    </div>
+  </div>
+</div>
+
+<button id="nextBtn" onclick="nextQuestion()" class="hidden px-8 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-400 hover:to-red-400 font-bold text-sm transition-all shadow-lg mb-4">
+  次の問題 →
+</button>
+
+<!-- Result Modal -->
+<div id="modal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center z-50">
+  <div class="bg-gray-900 rounded-2xl p-8 max-w-sm w-full mx-4 text-center border border-orange-400/30 shadow-2xl">
+    <div class="text-5xl mb-3" id="resultEmoji">🌏</div>
+    <h2 class="text-2xl font-bold text-orange-300 mb-3">クイズ終了！</h2>
+    <p class="text-gray-300 mb-1">スコア: <span class="text-white font-bold text-2xl" id="finalScore">-</span>/<span id="finalTotal">-</span></p>
+    <p class="text-gray-300 mb-1">正答率: <span class="text-orange-300 font-bold text-xl" id="finalRate">-</span>%</p>
+    <p class="text-purple-300 text-sm mb-4" id="newRecord"></p>
+    <button onclick="startQuiz(); document.getElementById('modal').classList.add('hidden')"
+      class="w-full py-3 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 font-bold hover:opacity-90 transition-all">
+      もう一度
+    </button>
+  </div>
+</div>
+
+<script>
+const ALL_DATA = [
+  // Easy - East Asia
+  { country: '日本', flag: '🇯🇵', capital: '東京', diff: 'easy',
+    trivia: '東京は世界最大の都市圏の一つ。人口約3,700万人の大都市圏を形成しています。' },
+  { country: '中国', flag: '🇨🇳', capital: '北京', diff: 'easy',
+    trivia: '北京は3,000年以上の歴史を持つ都市。故宮（紫禁城）には9,999の部屋があると言われています。' },
+  { country: '韓国', flag: '🇰🇷', capital: 'ソウル', diff: 'easy',
+    trivia: 'ソウルは朝鮮王朝以来600年以上続く首都。漢江に沿って発展した人口1,000万人超の大都市。' },
+  { country: 'モンゴル', flag: '🇲🇳', capital: 'ウランバートル', diff: 'easy',
+    trivia: 'ウランバートルは「赤い英雄」の意味。世界で最も寒い首都の一つで、冬はマイナス40℃にもなります。' },
+  { country: '台湾', flag: '🇹🇼', capital: '台北', diff: 'easy',
+    trivia: '台北101は2004年完成時に世界一高いビルでした。小籠包発祥の鼎泰豊も台北が本店。' },
+  // Medium - Southeast Asia
+  { country: 'タイ', flag: '🇹🇭', capital: 'バンコク', diff: 'medium',
+    trivia: 'バンコクの正式名称は世界一長い地名で168文字。タイ語では「クルンテープ・マハナコーン」と略されます。' },
+  { country: 'ベトナム', flag: '🇻🇳', capital: 'ハノイ', diff: 'medium',
+    trivia: 'ハノイは1,000年以上の歴史を持つ。ホー・チ・ミン市（旧サイゴン）とは南北に1,700km離れています。' },
+  { country: 'インドネシア', flag: '🇮🇩', capital: 'ジャカルタ', diff: 'medium',
+    trivia: 'インドネシアは1万7千以上の島々からなる世界最大の群島国家。2045年に首都をヌサンタラへ移転予定。' },
+  { country: 'マレーシア', flag: '🇲🇾', capital: 'クアラルンプール', diff: 'medium',
+    trivia: 'クアラルンプールは「泥の合流地点」という意味。ペトロナスツインタワーは1998〜2004年に世界一の高さを誇りました。' },
+  { country: 'フィリピン', flag: '🇵🇭', capital: 'マニラ', diff: 'medium',
+    trivia: 'フィリピンは7,641の島々からなる国。スペイン植民地時代の影響でアジア唯一のキリスト教多数国。' },
+  { country: 'シンガポール', flag: '🇸🇬', capital: 'シンガポール', diff: 'medium',
+    trivia: 'シンガポールは都市国家で首都と国が同じ。世界で最も経済的自由度が高い国の一つ。' },
+  { country: 'ミャンマー', flag: '🇲🇲', capital: 'ネーピードー', diff: 'medium',
+    trivia: 'ネーピードーは2006年に旧首都ヤンゴンから移転した新首都。「王の都」を意味します。' },
+  { country: 'カンボジア', flag: '🇰🇭', capital: 'プノンペン', diff: 'medium',
+    trivia: 'プノンペンはメコン川とトンレサップ川の合流地点に位置。アンコールワットで有名な観光大国。' },
+  { country: 'ラオス', flag: '🇱🇦', capital: 'ビエンチャン', diff: 'medium',
+    trivia: 'ビエンチャンは東南アジアで最も小さな首都の一つ。メコン川沿いに位置する穏やかな都市。' },
+  // Hard - Central/South/West Asia
+  { country: 'インド', flag: '🇮🇳', capital: 'ニューデリー', diff: 'hard',
+    trivia: 'ニューデリーはデリー首都圏の一部。世界で最も人口の多い民主主義国家インドの首都。' },
+  { country: 'パキスタン', flag: '🇵🇰', capital: 'イスラマバード', diff: 'hard',
+    trivia: 'イスラマバードは1960年代に計画建設された新首都。旧首都はカラチ。緑豊かな計画都市として有名。' },
+  { country: 'バングラデシュ', flag: '🇧🇩', capital: 'ダッカ', diff: 'hard',
+    trivia: 'ダッカは世界で最も人口密度が高い都市の一つ。ムガル帝国時代は「モスリンの都」として知られていました。' },
+  { country: 'スリランカ', flag: '🇱🇰', capital: 'スリジャヤワルダナプラコッテ', diff: 'hard',
+    trivia: '世界一長い首都名の一つ。経済首都コロンボとは異なる行政首都。かつて「セイロン」と呼ばれた国。' },
+  { country: 'カザフスタン', flag: '🇰🇿', capital: 'アスタナ', diff: 'hard',
+    trivia: 'アスタナ（アスタナ/ヌルスルタン）は1997年に旧首都アルマティから移転。世界一寒い首都の一つ。' },
+  { country: 'ウズベキスタン', flag: '🇺🇿', capital: 'タシケント', diff: 'hard',
+    trivia: 'タシケントは中央アジア最大の都市。シルクロードの交易都市として千年以上の歴史を持ちます。' },
+  { country: 'キルギスタン', flag: '🇰🇬', capital: 'ビシュケク', diff: 'hard',
+    trivia: 'ビシュケクは旧ソ連時代にフルンゼと呼ばれていました。天山山脈の麓に位置する高原都市。' },
+  { country: 'トルクメニスタン', flag: '🇹🇲', capital: 'アシガバット', diff: 'hard',
+    trivia: 'アシガバットはギネスブックに「白い大理石建造物の密度が世界最高」と認定された都市。' },
+  { country: 'タジキスタン', flag: '🇹🇯', capital: 'ドゥシャンベ', diff: 'hard',
+    trivia: 'ドゥシャンベは「月曜日」という意味。かつて月曜市場が立つ場所だったことに由来します。' },
+  { country: 'アフガニスタン', flag: '🇦🇫', capital: 'カブール', diff: 'hard',
+    trivia: 'カブールは標高1,800mの高原都市。シルクロードの要衝として古代から栄えた歴史的都市。' },
+  { country: 'ネパール', flag: '🇳🇵', capital: 'カトマンズ', diff: 'hard',
+    trivia: 'カトマンズはヒマラヤへの玄関口。盆地全体がユネスコ世界遺産に登録された文化的都市。' },
+  { country: 'ブータン', flag: '🇧🇹', capital: 'ティンプー', diff: 'hard',
+    trivia: 'ティンプーは信号機がない首都として有名（現在は設置済み）。「国民総幸福量（GNH）」を政策指針とする国。' },
+  { country: 'サウジアラビア', flag: '🇸🇦', capital: 'リヤド', diff: 'hard',
+    trivia: 'リヤドはアラビア語で「庭園」の意。世界最大の石油輸出国の首都で急速に近代化が進んでいます。' },
+  { country: 'アラブ首長国連邦', flag: '🇦🇪', capital: 'アブダビ', diff: 'hard',
+    trivia: 'アブダビはUAEの首都。ドバイが最大都市として有名だが、政治的首都はアブダビ。' },
+  { country: 'イラン', flag: '🇮🇷', capital: 'テヘラン', diff: 'hard',
+    trivia: 'テヘランはアルボルズ山脈の麓に位置する標高1,100mの高原都市。人口約1,500万人の大都市圏。' },
+  { country: 'トルコ', flag: '🇹🇷', capital: 'アンカラ', diff: 'hard',
+    trivia: 'トルコの首都はイスタンブールではなくアンカラ。1923年のトルコ共和国建国時にアンカラが選ばれました。' },
+];
+
+const QUIZ_COUNT = 10;
+let currentDiff = 'easy';
+let quizData = [];
+let qIndex = 0;
+let score = 0;
+let answered = false;
+
+function setDiff(d) {
+  currentDiff = d;
+  document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('diff-' + d).classList.add('active');
+  startQuiz();
+}
+
+function getPool(diff) {
+  if (diff === 'easy') return ALL_DATA.filter(d => d.diff === 'easy');
+  if (diff === 'medium') return ALL_DATA.filter(d => d.diff === 'easy' || d.diff === 'medium');
+  return ALL_DATA;
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function startQuiz() {
+  qIndex = 0; score = 0; answered = false;
+  const pool = getPool(currentDiff);
+  quizData = shuffle(pool).slice(0, QUIZ_COUNT);
+  document.getElementById('qTotal').textContent = QUIZ_COUNT;
+  document.getElementById('scoreNum').textContent = '0';
+  document.getElementById('nextBtn').classList.add('hidden');
+  document.getElementById('feedback').classList.add('hidden');
+
+  const hiKey = 'asia_hi_' + currentDiff;
+  const hi = localStorage.getItem(hiKey);
+  document.getElementById('hiScore').textContent = hi ? `${hi}/${QUIZ_COUNT}` : '-';
+
+  showQuestion();
+}
+
+function showQuestion() {
+  if (qIndex >= QUIZ_COUNT) { endQuiz(); return; }
+  answered = false;
+  const q = quizData[qIndex];
+
+  document.getElementById('qFlag').textContent = q.flag;
+  document.getElementById('qCountry').textContent = q.country;
+  document.getElementById('qNum').textContent = qIndex + 1;
+  document.getElementById('progress').style.width = (qIndex / QUIZ_COUNT * 100) + '%';
+  document.getElementById('feedback').classList.add('hidden');
+  document.getElementById('nextBtn').classList.add('hidden');
+
+  // Build choices: correct + 3 distractors from ALL_DATA
+  const pool = ALL_DATA.filter(d => d.capital !== q.capital);
+  const distractors = shuffle(pool).slice(0, 3).map(d => d.capital);
+  const choices = shuffle([q.capital, ...distractors]);
+
+  const container = document.getElementById('choices');
+  container.innerHTML = '';
+  choices.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn w-full py-3 px-4 rounded-xl text-left text-sm font-medium bg-gray-800';
+    btn.textContent = c;
+    btn.setAttribute('aria-label', c);
+    btn.onclick = () => selectAnswer(btn, c, q);
+    container.appendChild(btn);
+  });
+}
+
+function selectAnswer(btn, selected, q) {
+  if (answered) return;
+  answered = true;
+  document.querySelectorAll('.choice-btn').forEach(b => b.disabled = true);
+
+  const isCorrect = selected === q.capital;
+  if (isCorrect) {
+    btn.classList.add('correct');
+    score++;
+    document.getElementById('scoreNum').textContent = score;
+  } else {
+    btn.classList.add('wrong');
+    // Highlight correct
+    document.querySelectorAll('.choice-btn').forEach(b => {
+      if (b.textContent === q.capital) b.classList.add('correct');
+    });
+  }
+
+  document.getElementById('feedbackText').textContent = isCorrect
+    ? `✅ 正解！${q.country}の首都は${q.capital}です。`
+    : `❌ 不正解。正解は「${q.capital}」でした。`;
+  document.getElementById('feedbackText').className = 'font-bold mb-1 ' + (isCorrect ? 'text-green-400' : 'text-red-400');
+  document.getElementById('triviaText').textContent = q.trivia;
+  document.getElementById('feedback').classList.remove('hidden');
+  document.getElementById('nextBtn').classList.remove('hidden');
+
+  qIndex++;
+}
+
+function nextQuestion() {
+  showQuestion();
+}
+
+function endQuiz() {
+  document.getElementById('progress').style.width = '100%';
+  const rate = Math.round(score / QUIZ_COUNT * 100);
+  const emoji = rate >= 80 ? '🏆' : rate >= 60 ? '🌏' : rate >= 40 ? '🗺️' : '📚';
+
+  document.getElementById('resultEmoji').textContent = emoji;
+  document.getElementById('finalScore').textContent = score;
+  document.getElementById('finalTotal').textContent = QUIZ_COUNT;
+  document.getElementById('finalRate').textContent = rate;
+
+  const hiKey = 'asia_hi_' + currentDiff;
+  const hi = parseInt(localStorage.getItem(hiKey) || '0');
+  let rec = '';
+  if (score > hi) {
+    localStorage.setItem(hiKey, score);
+    document.getElementById('hiScore').textContent = `${score}/${QUIZ_COUNT}`;
+    rec = '🏆 新ハイスコア！';
+  }
+  document.getElementById('newRecord').textContent = rec;
+  document.getElementById('modal').classList.remove('hidden');
+  document.getElementById('nextBtn').classList.add('hidden');
+}
+
+startQuiz();
+</script>
+</body>
+</html>
